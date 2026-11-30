@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "piktime"
 dynamic = ["version"]
-description = "Python API for PikTime time interval analyzers"
+description = "Python API for PikTime devices"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

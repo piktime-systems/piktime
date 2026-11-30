@@ -7,3 +7,7 @@ class PiktimeError(Exception):
 
 class DeviceTimeout(PiktimeError):
     """The device did not send a complete response in time."""
+
+
+class DeviceError(PiktimeError):
+    """The device answered, but not with the expected reply (e.g. no OK)."""
