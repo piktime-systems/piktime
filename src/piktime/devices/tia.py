@@ -95,3 +95,84 @@ class TIA(Device):
 
         return volts
 
+    def set_edge(self, channel: int, edge: str = "rise") -> None:
+        """Set the active edge of one input.
+
+        A pulse on the input is detected on this edge.
+
+        channel: input number, 1 to 10
+        edge:    "rise" (rising edge, the default) or "fall" (falling edge)
+
+        Raises ValueError if channel or edge is wrong
+        (nothing is sent to the device then).
+        Raises DeviceError if the device does not confirm the setting.
+
+        Example:
+            tia.set_edge(5)           # input 5 on the rising edge
+            tia.set_edge(3, "fall")   # input 3 on the falling edge
+        """
+        if channel < 1 or channel > 10:
+            raise ValueError(f"channel must be 1..10, got {channel}")
+
+        # Manual v1.4, section 3.4: syntax "edge <n> <r|f>",
+        # r = rising, f = falling. Example: "edge 5 r".
+        if edge == "rise":
+            letter = "r"
+        elif edge == "fall":
+            letter = "f"
+        else:
+            raise ValueError(f'edge must be "rise" or "fall", got {edge!r}')
+
+        self._send_command(f"edge {channel} {letter}")
+
+    def set_ref_clock(self, clock: str) -> None:
+        """Choose the reference clock source.
+
+        clock: "internal" (built-in OCXO) or "external"
+               (10 MHz signal connected to the IN 10 MHz input)
+
+        If "external" is chosen but no signal is connected, the TIA
+        switches back to the internal clock by itself.
+        After changing the clock, wait a few minutes and run a calibration.
+
+        Raises ValueError if clock is wrong (nothing is sent to the device then).
+        Raises DeviceError if the device does not confirm the setting.
+
+        Example:
+            tia.set_ref_clock("external")   # use the external 10 MHz
+        """
+        # Manual v1.4, section 3.4: syntax "setRefClk <int|ext>".
+        # Example: "setRefClk ext".
+        if clock == "internal":
+            mode = "int"
+        elif clock == "external":
+            mode = "ext"
+        else:
+            raise ValueError(f'clock must be "internal" or "external", got {clock!r}')
+
+        self._send_command(f"setRefClk {mode}")
+
+    def get_ref_clock(self) -> str:
+        """Return the reference clock source in use.
+
+        Returns "internal" (built-in OCXO) or "external"
+        (10 MHz signal on the IN 10 MHz input).
+
+        Raises DeviceError if the device answers with something else.
+
+        Example:
+            clock = tia.get_ref_clock()   # e.g. "external"
+        """
+        # Manual v1.4, section 3.4: "getRefClk" returns "int" or "ext".
+        # To be checked on a real TIA: after setRefClk ext without a
+        # signal (automatic switch to internal), does this return "int"?
+        clock = self._query("getRefClk")
+
+        if clock == "int":
+            mode = "internal"
+        elif clock == "ext":
+            mode = "external"
+        else:
+            raise DeviceError(f'getRefClk: expected "int" or "ext", got {clock!r}')
+
+        return mode
