@@ -222,3 +222,46 @@ class TIA(Device):
         #   or the UDP link need to be reopened?
         # - are thresholds, edges and the reference clock kept?
         self._send_command("reboot")
+
+    def set_time_interval_mode(self, reference: int, stops: list[int]) -> None:
+        """Choose the inputs for time interval measurement.
+
+        Time intervals are measured from the reference input to each
+        stop input (stop minus reference). All these inputs are active,
+        so their timestamps are collected too.
+
+        reference: reference input number, 1 to 10
+        stops:     list of 1 to 9 stop input numbers, each 1 to 10,
+                   without repeats and without the reference input
+
+        Raises ValueError if reference or stops are wrong
+        (nothing is sent to the device then).
+        Raises DeviceError if the device does not confirm the setting.
+
+        Example:
+            tia.set_time_interval_mode(1, [2, 3])   # 2 - 1 and 3 - 1
+        """
+        # Manual v1.4, section 3.4: syntax "measModeTI <ST> <SP1> ... <SP9>",
+        # example "measModeTI 1 2 3". That ST is the reference comes from
+        # the tiRd description: "difference between the stop channels
+        # (SP1-SP9) and the reference channel (ST)".
+        # To be checked on a real TIA: does it accept ST alone (no stops),
+        # and does the order of the stops set the order of tiRd results?
+        if reference < 1 or reference > 10:
+            raise ValueError(f"reference must be 1..10, got {reference}")
+        if len(stops) < 1 or len(stops) > 9:
+            raise ValueError(f"give 1..9 stop inputs, got {len(stops)}")
+
+        command = f"measModeTI {reference}"
+        seen = []  # stop inputs checked so far
+        for channel in stops:
+            if channel < 1 or channel > 10:
+                raise ValueError(f"stop input must be 1..10, got {channel}")
+            if channel == reference:
+                raise ValueError(f"input {channel} cannot be both reference and stop")
+            if channel in seen:
+                raise ValueError(f"stop input {channel} given twice")
+            seen.append(channel)
+            command += f" {channel}"
+
+        self._send_command(command)
