@@ -200,3 +200,25 @@ class TIA(Device):
         # after the calibration ends? If only after, the default 1 s
         # timeout gives DeviceTimeout here and calib needs a longer one.
         self._send_command("calib")
+
+    def reboot(self) -> None:
+        """Restart the device.
+
+        After the restart the TIA initializes and calibrates itself,
+        which takes a moment; wait before sending the next command.
+
+        Raises DeviceError if the device does not confirm the command.
+
+        Example:
+            tia.reboot()
+        """
+        # Manual v1.4, section 3.4: syntax "reboot", no arguments.
+        # Section 3 (power-on): initialization with a preliminary
+        # calibration, then the device is ready to connect.
+        # To be checked on a real TIA:
+        # - does OK come before the restart, or no reply at all
+        #   (then this gives DeviceTimeout)?
+        # - how long until it answers again, and does the USB port
+        #   or the UDP link need to be reopened?
+        # - are thresholds, edges and the reference clock kept?
+        self._send_command("reboot")
