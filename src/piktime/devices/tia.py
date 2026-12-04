@@ -1,6 +1,9 @@
 """TIA V110 multichannel time interval analyzer."""
 
+import ipaddress
+
 from piktime.devices.base import Device
+from piktime.devices.tia_timestamp import Timestamp, decode_hex
 from piktime.errors import DeviceError
 from piktime.transport import SerialTransport, UdpTransport
 
@@ -231,6 +234,7 @@ class TIA(Device):
         so their timestamps are collected too.
 
         reference: reference input number, 1 to 10
+
         stops:     list of 1 to 9 stop input numbers, each 1 to 10,
                    without repeats and without the reference input
 
@@ -346,3 +350,164 @@ class TIA(Device):
             raise DeviceError(f"dataCnt: expected 0 or more, got {count}")
 
         return count
+
+    def get_ip_config(self) -> str:
+        """Return the network configuration of the Ethernet port.
+
+        Returns the reply as text, as the device sends it.
+
+        Raises DeviceError if the reply is empty or only OK.
+
+        Example:
+            print(tia.get_ip_config())
+        """
+        # Manual v1.4, section 3.4: "getIP", no arguments, no reply format.
+        # To be checked on a real TIA: is the reply one line or several
+        # (IP, mask, gateway, DNS)? _query reads one line only. Once the
+        # format is known, return the fields instead of plain text.
+        return self._query("getIP")
+
+    def set_ip_static(self, ip: str, netmask: str, gateway: str, dns: str) -> None:
+        """Set a fixed network configuration of the Ethernet port.
+
+        ip:      address of the TIA, e.g. "192.168.0.99"
+        netmask: e.g. "255.255.255.0"
+        gateway: e.g. "192.168.0.1"
+        dns:     e.g. "8.8.8.8"
+
+        Careful when connected by Ethernet: after the change the TIA
+        is reached at the new address, so this connection may stop working.
+
+        Raises ValueError if an address or the netmask is not valid
+        (nothing is sent to the device then).
+        Raises DeviceError if the device does not confirm the setting.
+
+        Example:
+            tia.set_ip_static("192.168.0.99", "255.255.255.0",
+                              "192.168.0.1", "8.8.8.8")
+        """
+        # Manual v1.4, section 3.4: syntax
+        # "setIP <Static|DHCP> <IPAddress> <IPNetmask> <IPGateway> <IPDNS>".
+        # The manual example has a broken netmask "255.255.255.255.0".
+        # To be checked on a real TIA: does the change apply at once,
+        # or only after reboot?
+        _check_ipv4("ip", ip)
+        _check_netmask(netmask)
+        _check_ipv4("gateway", gateway)
+        _check_ipv4("dns", dns)
+
+        self._send_command(f"setIP Static {ip} {netmask} {gateway} {dns}")
+
+    def set_ip_dhcp(self) -> None:
+        """Let the Ethernet port get its configuration from a DHCP server.
+
+        Careful when connected by Ethernet: the TIA may get a new address,
+        so this connection may stop working.
+
+        Raises DeviceError if the device does not confirm the setting.
+
+        Example:
+            tia.set_ip_dhcp()
+        """
+        # Manual v1.4, section 3.4: syntax "setIP <Static|DHCP> <IPAddress>
+        # <IPNetmask> <IPGateway> <IPDNS>", with all fields in <>.
+        # To be checked on a real TIA: is "setIP DHCP" alone accepted,
+        # or does it still want the four addresses?
+        self._send_command("setIP DHCP")
+
+    def read_timestamps(self, count: int) -> list[Timestamp]:
+        """Read collected timestamps.
+
+        count: how many timestamps to read, 1 or more; see
+               get_data_count for how many are there
+
+        Returns a list of Timestamp, each with the input number and the
+        time (timestamp.seconds() gives it in seconds).
+
+        Raises ValueError if count is below 1 (nothing is sent then).
+        Raises DeviceError if a reply line is not a valid timestamp.
+
+        Example:
+            for ts in tia.read_timestamps(100):
+                print(ts.channel, ts.seconds())
+        """
+        # Manual v1.4, section 3.4: syntax "dataRd [hex|raw] <n>",
+        # example "dataRd 2 hex". We use hex: 24 hex characters per
+        # timestamp, text that fits our line-based transports. The
+        # default raw (12 binary bytes) could contain \r\n inside the data.
+        # The manual's syntax line puts hex before n, the example after;
+        # we follow the syntax line.
+        # To be checked on a real TIA:
+        # - "dataRd hex 2" or "dataRd 2 hex"?
+        # - one timestamp per line, no OK at the end (see _query_lines)?
+        # - what if count is more than get_data_count()?
+        # - are read timestamps removed from the device memory?
+        if count < 1:
+            raise ValueError(f"count must be 1 or more, got {count}")
+
+        lines = self._query_lines(f"dataRd hex {count}", count)
+
+        timestamps = []
+        for line in lines:
+            try:
+                timestamps.append(decode_hex(line))
+            except ValueError as error:
+                raise DeviceError(f"dataRd: {error}") from None
+
+        return timestamps
+
+    def read_time_intervals(self, count: int) -> list[float]:
+        """Read time intervals between the stop inputs and the reference input.
+
+        The inputs are chosen with set_time_interval_mode.
+
+        count: how many time intervals to read, 1 or more
+
+        Returns a list of numbers, as the device sends them.
+        The unit is not known yet (to be checked on a real TIA).
+
+        Raises ValueError if count is below 1 (nothing is sent then).
+        Raises DeviceError if a reply line is not a number.
+
+        Example:
+            intervals = tia.read_time_intervals(100)
+        """
+        # Manual v1.4, section 3.4: syntax "tiRd <n>", example "tiRd 100".
+        # "Time intervals are read as the difference between the stop
+        # channels (SP1-SP9) and the reference channel (ST)".
+        # The manual gives no reply format. To be checked on a real TIA:
+        # - one interval per line? With several stops, one line per stop,
+        #   or all stops on one line?
+        # - the unit (s, ns, ps?) and whether it says which stop input
+        # - no OK at the end (see _query_lines)?
+        if count < 1:
+            raise ValueError(f"count must be 1 or more, got {count}")
+
+        lines = self._query_lines(f"tiRd {count}", count)
+
+        intervals = []
+        for line in lines:
+            try:
+                intervals.append(float(line))
+            except ValueError:
+                raise DeviceError(f"tiRd: expected a number, got {line!r}") from None
+
+        return intervals
+
+
+def _check_ipv4(name: str, address: str) -> None:
+    """Raise ValueError if address is not an IPv4 address like 192.168.0.1."""
+    try:
+        ipaddress.IPv4Address(address)
+    except ValueError:
+        raise ValueError(f"{name} must be an IPv4 address, got {address!r}") from None
+
+
+def _check_netmask(netmask: str) -> None:
+    """Raise ValueError if netmask is not a valid mask like 255.255.255.0."""
+    # IPv4Network accepts "0.0.0.0/<mask>" only if the mask is valid
+    # (ones on the left, zeros on the right, e.g. not 255.0.255.0).
+    try:
+        ipaddress.IPv4Network(f"0.0.0.0/{netmask}")
+    except ValueError:
+        raise ValueError(f"netmask is not valid, got {netmask!r}") from None

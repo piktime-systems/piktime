@@ -48,6 +48,23 @@ class Device:
 
         return reply
 
+    def _query_lines(self, command: str, count: int) -> list[str]:
+        """Send a command that answers with count lines (e.g. dataRd).
+
+        Returns the lines as text, for the caller to convert and check.
+
+        Assumption, to be checked on a real TIA: exactly count lines
+        come back, one value per line, without an OK line after them.
+        If the device ends with OK, this is the one place to change.
+        """
+        self._transport.write_line(command)
+
+        lines = []
+        for _ in range(count):
+            lines.append(self._transport.read_line())
+
+        return lines
+
     def close(self) -> None:
         self._transport.close()
 
