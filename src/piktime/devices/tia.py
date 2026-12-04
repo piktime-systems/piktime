@@ -312,3 +312,37 @@ class TIA(Device):
         # - are the collected timestamps kept, so dataRd/tiRd still read them?
         # - what is the reply when no measurement is running?
         self._send_command("measStop")
+
+    def get_data_count(self) -> int:
+        """Return how many timestamps have been collected.
+
+        Useful during a measurement, to see how far it is, and before
+        reading the data.
+
+        Raises DeviceError if the device answers with something
+        that is not a whole number of 0 or more.
+
+        Example:
+            n = tia.get_data_count()   # e.g. 100
+        """
+        # Manual v1.4, section 3.4: "dataCnt - Reading the number of
+        # collected timestamps" (the manual has the typo "restimestamps").
+        # No syntax line, no example, no reply format given.
+        # To be checked on a real TIA:
+        # - is the reply just the number (e.g. "100"), decimal, no OK after it?
+        # - is it the count since measStart, or only the not yet read ones
+        #   (does it go down after dataRd)?
+        reply = self._query("dataCnt")
+
+        # The reply must be a whole number, not e.g. "ERROR" or "12.5".
+        try:
+            count = int(reply)
+        except ValueError:
+            raise DeviceError(
+                f"dataCnt: expected a whole number, got {reply!r}"
+            ) from None
+
+        if count < 0:
+            raise DeviceError(f"dataCnt: expected 0 or more, got {count}")
+
+        return count
