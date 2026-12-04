@@ -35,6 +35,49 @@ class TIA(Device):
         # Hand the transport to Device.__init__, which stores it.
         super().__init__(transport)
 
+    def reboot(self) -> None:
+        """Restart the device.
+
+        After the restart the TIA initializes and calibrates itself,
+        which takes a moment; wait before sending the next command.
+
+        Raises DeviceError if the device does not confirm the command.
+
+        Example:
+            tia.reboot()
+        """
+        # Manual v1.4, section 3.4: syntax "reboot", no arguments.
+        # Section 3 (power-on): initialization with a preliminary
+        # calibration, then the device is ready to connect.
+        # To be checked on a real TIA:
+        # - does OK come before the restart, or no reply at all
+        #   (then this gives DeviceTimeout)?
+        # - how long until it answers again, and does the USB port
+        #   or the UDP link need to be reopened?
+        # - are thresholds, edges and the reference clock kept?
+        self._send_command("reboot")
+
+    def calib(self) -> None:
+        """Calibrate the measurement module.
+
+        The TIA calibrates itself at power-on. Repeat the calibration
+        from time to time, especially when the environment changes
+        (e.g. temperature), and a few minutes after set_ref_clock.
+        Calibration takes priority over a running measurement,
+        so do not calibrate during a measurement.
+
+        Raises DeviceError if the device does not confirm the command.
+
+        Example:
+            tia.calib()
+        """
+        # Manual v1.4, section 3.4: syntax "calib", no arguments.
+        # Section 3.3 (GUI program): calibration "takes a few seconds".
+        # To be checked on a real TIA: does OK come right away, or only
+        # after the calibration ends? If only after, the default 1 s
+        # timeout gives DeviceTimeout here and calib needs a longer one.
+        self._send_command("calib")
+
     def set_threshold(self, channel: int, volts: float) -> None:
         """Set the comparator threshold of one input.
 
@@ -183,49 +226,6 @@ class TIA(Device):
 
         return mode
 
-    def calib(self) -> None:
-        """Calibrate the measurement module.
-
-        The TIA calibrates itself at power-on. Repeat the calibration
-        from time to time, especially when the environment changes
-        (e.g. temperature), and a few minutes after set_ref_clock.
-        Calibration takes priority over a running measurement,
-        so do not calibrate during a measurement.
-
-        Raises DeviceError if the device does not confirm the command.
-
-        Example:
-            tia.calib()
-        """
-        # Manual v1.4, section 3.4: syntax "calib", no arguments.
-        # Section 3.3 (GUI program): calibration "takes a few seconds".
-        # To be checked on a real TIA: does OK come right away, or only
-        # after the calibration ends? If only after, the default 1 s
-        # timeout gives DeviceTimeout here and calib needs a longer one.
-        self._send_command("calib")
-
-    def reboot(self) -> None:
-        """Restart the device.
-
-        After the restart the TIA initializes and calibrates itself,
-        which takes a moment; wait before sending the next command.
-
-        Raises DeviceError if the device does not confirm the command.
-
-        Example:
-            tia.reboot()
-        """
-        # Manual v1.4, section 3.4: syntax "reboot", no arguments.
-        # Section 3 (power-on): initialization with a preliminary
-        # calibration, then the device is ready to connect.
-        # To be checked on a real TIA:
-        # - does OK come before the restart, or no reply at all
-        #   (then this gives DeviceTimeout)?
-        # - how long until it answers again, and does the USB port
-        #   or the UDP link need to be reopened?
-        # - are thresholds, edges and the reference clock kept?
-        self._send_command("reboot")
-
     def set_time_interval_mode(self, reference: int, stops: list[int]) -> None:
         """Choose the inputs for time interval measurement.
 
@@ -351,70 +351,6 @@ class TIA(Device):
 
         return count
 
-    def get_ip_config(self) -> str:
-        """Return the network configuration of the Ethernet port.
-
-        Returns the reply as text, as the device sends it.
-
-        Raises DeviceError if the reply is empty or only OK.
-
-        Example:
-            print(tia.get_ip_config())
-        """
-        # Manual v1.4, section 3.4: "getIP", no arguments, no reply format.
-        # To be checked on a real TIA: is the reply one line or several
-        # (IP, mask, gateway, DNS)? _query reads one line only. Once the
-        # format is known, return the fields instead of plain text.
-        return self._query("getIP")
-
-    def set_ip_static(self, ip: str, netmask: str, gateway: str, dns: str) -> None:
-        """Set a fixed network configuration of the Ethernet port.
-
-        ip:      address of the TIA, e.g. "192.168.0.99"
-        netmask: e.g. "255.255.255.0"
-        gateway: e.g. "192.168.0.1"
-        dns:     e.g. "8.8.8.8"
-
-        Careful when connected by Ethernet: after the change the TIA
-        is reached at the new address, so this connection may stop working.
-
-        Raises ValueError if an address or the netmask is not valid
-        (nothing is sent to the device then).
-        Raises DeviceError if the device does not confirm the setting.
-
-        Example:
-            tia.set_ip_static("192.168.0.99", "255.255.255.0",
-                              "192.168.0.1", "8.8.8.8")
-        """
-        # Manual v1.4, section 3.4: syntax
-        # "setIP <Static|DHCP> <IPAddress> <IPNetmask> <IPGateway> <IPDNS>".
-        # The manual example has a broken netmask "255.255.255.255.0".
-        # To be checked on a real TIA: does the change apply at once,
-        # or only after reboot?
-        _check_ipv4("ip", ip)
-        _check_netmask(netmask)
-        _check_ipv4("gateway", gateway)
-        _check_ipv4("dns", dns)
-
-        self._send_command(f"setIP Static {ip} {netmask} {gateway} {dns}")
-
-    def set_ip_dhcp(self) -> None:
-        """Let the Ethernet port get its configuration from a DHCP server.
-
-        Careful when connected by Ethernet: the TIA may get a new address,
-        so this connection may stop working.
-
-        Raises DeviceError if the device does not confirm the setting.
-
-        Example:
-            tia.set_ip_dhcp()
-        """
-        # Manual v1.4, section 3.4: syntax "setIP <Static|DHCP> <IPAddress>
-        # <IPNetmask> <IPGateway> <IPDNS>", with all fields in <>.
-        # To be checked on a real TIA: is "setIP DHCP" alone accepted,
-        # or does it still want the four addresses?
-        self._send_command("setIP DHCP")
-
     def read_timestamps(self, count: int) -> list[Timestamp]:
         """Read collected timestamps.
 
@@ -493,6 +429,70 @@ class TIA(Device):
                 raise DeviceError(f"tiRd: expected a number, got {line!r}") from None
 
         return intervals
+
+    def set_ip_static(self, ip: str, netmask: str, gateway: str, dns: str) -> None:
+        """Set a fixed network configuration of the Ethernet port.
+
+        ip:      address of the TIA, e.g. "192.168.0.99"
+        netmask: e.g. "255.255.255.0"
+        gateway: e.g. "192.168.0.1"
+        dns:     e.g. "8.8.8.8"
+
+        Careful when connected by Ethernet: after the change the TIA
+        is reached at the new address, so this connection may stop working.
+
+        Raises ValueError if an address or the netmask is not valid
+        (nothing is sent to the device then).
+        Raises DeviceError if the device does not confirm the setting.
+
+        Example:
+            tia.set_ip_static("192.168.0.99", "255.255.255.0",
+                              "192.168.0.1", "8.8.8.8")
+        """
+        # Manual v1.4, section 3.4: syntax
+        # "setIP <Static|DHCP> <IPAddress> <IPNetmask> <IPGateway> <IPDNS>".
+        # The manual example has a broken netmask "255.255.255.255.0".
+        # To be checked on a real TIA: does the change apply at once,
+        # or only after reboot?
+        _check_ipv4("ip", ip)
+        _check_netmask(netmask)
+        _check_ipv4("gateway", gateway)
+        _check_ipv4("dns", dns)
+
+        self._send_command(f"setIP Static {ip} {netmask} {gateway} {dns}")
+
+    def set_ip_dhcp(self) -> None:
+        """Let the Ethernet port get its configuration from a DHCP server.
+
+        Careful when connected by Ethernet: the TIA may get a new address,
+        so this connection may stop working.
+
+        Raises DeviceError if the device does not confirm the setting.
+
+        Example:
+            tia.set_ip_dhcp()
+        """
+        # Manual v1.4, section 3.4: syntax "setIP <Static|DHCP> <IPAddress>
+        # <IPNetmask> <IPGateway> <IPDNS>", with all fields in <>.
+        # To be checked on a real TIA: is "setIP DHCP" alone accepted,
+        # or does it still want the four addresses?
+        self._send_command("setIP DHCP")
+
+    def get_ip_config(self) -> str:
+        """Return the network configuration of the Ethernet port.
+
+        Returns the reply as text, as the device sends it.
+
+        Raises DeviceError if the reply is empty or only OK.
+
+        Example:
+            print(tia.get_ip_config())
+        """
+        # Manual v1.4, section 3.4: "getIP", no arguments, no reply format.
+        # To be checked on a real TIA: is the reply one line or several
+        # (IP, mask, gateway, DNS)? _query reads one line only. Once the
+        # format is known, return the fields instead of plain text.
+        return self._query("getIP")
 
 
 def _check_ipv4(name: str, address: str) -> None:
