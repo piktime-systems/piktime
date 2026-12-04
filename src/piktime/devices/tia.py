@@ -14,12 +14,15 @@ class TIA(Device):
         tia = TIA(ip="192.168.1.50")    # Ethernet
     """
 
-    def __init__(self, *, port: str | None = None, ip: str | None = None,
-                 timeout: float = 1.0) -> None:
+    def __init__(
+        self, *, port: str | None = None, ip: str | None = None, timeout: float = 1.0
+    ) -> None:
         if port is not None and ip is not None:
             raise ValueError("give port or ip, not both")
         if port is None and ip is None:
-            raise ValueError("give port (e.g. port='COM3') or ip (e.g. ip='192.168.1.50')")
+            raise ValueError(
+                "give port (e.g. port='COM3') or ip (e.g. ip='192.168.1.50')"
+            )
 
         if port is not None:
             transport = SerialTransport(port, timeout=timeout)
@@ -176,3 +179,24 @@ class TIA(Device):
             raise DeviceError(f'getRefClk: expected "int" or "ext", got {clock!r}')
 
         return mode
+
+    def calib(self) -> None:
+        """Calibrate the measurement module.
+
+        The TIA calibrates itself at power-on. Repeat the calibration
+        from time to time, especially when the environment changes
+        (e.g. temperature), and a few minutes after set_ref_clock.
+        Calibration takes priority over a running measurement,
+        so do not calibrate during a measurement.
+
+        Raises DeviceError if the device does not confirm the command.
+
+        Example:
+            tia.calib()
+        """
+        # Manual v1.4, section 3.4: syntax "calib", no arguments.
+        # Section 3.3 (GUI program): calibration "takes a few seconds".
+        # To be checked on a real TIA: does OK come right away, or only
+        # after the calibration ends? If only after, the default 1 s
+        # timeout gives DeviceTimeout here and calib needs a longer one.
+        self._send_command("calib")
