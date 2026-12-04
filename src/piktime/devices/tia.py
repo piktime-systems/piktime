@@ -265,3 +265,50 @@ class TIA(Device):
             command += f" {channel}"
 
         self._send_command(command)
+
+    def start_measurement(self, count: int = 0) -> None:
+        """Start collecting timestamps on the active inputs.
+
+        Choose the inputs first with set_time_interval_mode.
+
+        count: how many timestamps to collect; 0 (the default) means
+               collect without end, until stop_measurement
+
+        Raises ValueError if count is below 0 (nothing is sent then).
+        Raises DeviceError if the device does not confirm the command.
+
+        Example:
+            tia.start_measurement(100)   # collect 100 timestamps
+            tia.start_measurement()      # collect until stopped
+        """
+        # Manual v1.4, section 3.4: syntax "measStart [n]", example
+        # "measStart 100". n omitted or 0 means continuous acquisition.
+        # We always send the number, also 0.
+        # To be checked on a real TIA:
+        # - is count the total over all active inputs, or per input?
+        # - does OK come right away, or after count timestamps?
+        # - what is the largest count (the manual gives no limit)?
+        # - what happens without measModeTI set first?
+        if count < 0:
+            raise ValueError(f"count must be 0 or more, got {count}")
+
+        self._send_command(f"measStart {count}")
+
+    def stop_measurement(self) -> None:
+        """Stop collecting timestamps.
+
+        Use it to end a measurement started with start_measurement()
+        (without end), or to end one early.
+
+        Raises DeviceError if the device does not confirm the command.
+
+        Example:
+            tia.start_measurement()
+            ...
+            tia.stop_measurement()
+        """
+        # Manual v1.4, section 3.4: "measStop", no arguments, no example.
+        # To be checked on a real TIA:
+        # - are the collected timestamps kept, so dataRd/tiRd still read them?
+        # - what is the reply when no measurement is running?
+        self._send_command("measStop")
