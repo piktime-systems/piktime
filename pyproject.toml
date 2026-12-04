@@ -14,7 +14,7 @@ authors = [{ name = "PikTime Systems" }]
 dependencies = ["pyserial>=3.5"]
 
 [dependency-groups]
-dev = ["pytest"]
+dev = ["pytest", "sphinx", "furo"]
 
 [tool.hatch.version]
 path = "src/piktime/__init__.py"
