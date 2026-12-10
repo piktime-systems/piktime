@@ -3,8 +3,13 @@
 Python API for PikTime devices. The first supported device is the
 TIA V110 multichannel time interval analyzer.
 
-> **Early version.** All text commands of the TIA V110 are implemented,
-> but the library has not been tested on a real device yet.
+Documentation: https://piktime.readthedocs.io/
+
+> **Early version.** All text commands of the TIA V110 are implemented.
+> Tested on a real TIA V110 over USB: thresholds, edges, reference clock,
+> network settings and calibration. Not yet tested on a real device:
+> measurements and reading data (`measModeTI`, `measStart`/`measStop`,
+> `dataRd`, `tiRd`), Ethernet (UDP) connection and `reboot`.
 
 ## Install
 

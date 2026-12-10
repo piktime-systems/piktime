@@ -14,4 +14,4 @@ extensions = [
 
 autodoc_member_order = "bysource"   # methods in the order they appear in tia.py
 
-html_theme = "furo"
+html_theme = "sphinx_rtd_theme"

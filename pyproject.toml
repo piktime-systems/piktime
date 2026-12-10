@@ -12,9 +12,25 @@ license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "PikTime Systems" }]
 dependencies = ["pyserial>=3.5"]
+keywords = ["PikTime", "TIA", "time interval analyzer", "timing", "instrument"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering",
+    "Topic :: System :: Hardware",
+]
+
+[project.urls]
+Homepage = "https://piktime.com/"
+Documentation = "https://piktime.readthedocs.io/"
+Source = "https://github.com/piktime-systems/piktime"
+Issues = "https://github.com/piktime-systems/piktime/issues"
 
 [dependency-groups]
-dev = ["pytest", "sphinx", "furo"]
+docs = ["sphinx", "sphinx-rtd-theme"]
+dev = ["pytest", { include-group = "docs" }]
 
 [tool.hatch.version]
 path = "src/piktime/__init__.py"
