@@ -1,0 +1,61 @@
+# Publish piktime to PyPI when a GitHub release is published.
+# Uses Trusted Publishing: no tokens, PyPI trusts this exact workflow
+# (owner piktime-systems, repo piktime, file publish.yml, environment pypi).
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install build
+          python -m pip install . --group dev
+
+      - name: Run tests
+        run: python -m pytest
+
+      - name: Check that the release tag matches the package version
+        run: |
+          version=$(python -c "import piktime; print(piktime.__version__)")
+          tag="${GITHUB_REF_NAME}"
+          echo "package version: $version, release tag: $tag"
+          if [ "$tag" != "v$version" ]; then
+            echo "Release tag must be v$version"
+            exit 1
+          fi
+
+      - name: Build sdist and wheel
+        run: python -m build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/piktime/
+    permissions:
+      id-token: write   # needed for Trusted Publishing
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@release/v1
